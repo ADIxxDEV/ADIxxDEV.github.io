@@ -15,7 +15,6 @@ interface BoxRect {
 }
 
 const EASE_OUT = 'cubic-bezier(0.23, 1, 0.32, 1)'
-const EASE_IN_OUT = 'cubic-bezier(0.77, 0, 0.175, 1)'
 
 export function CreationCursor({ columnRef, heroRef, cardRef, runKey }: CreationCursorProps) {
   const [visible, setVisible] = useState(false)
@@ -56,6 +55,9 @@ export function CreationCursor({ columnRef, heroRef, cardRef, runKey }: Creation
       h: Math.round(cRect.height),
     }
 
+    const scaleStartX = 0.84
+    const scaleStartY = 0.78
+
     setSnapped(false)
     setBoxLabel('frame.hero')
     setBoxRect(heroBox)
@@ -67,61 +69,105 @@ export function CreationCursor({ columnRef, heroRef, cardRef, runKey }: Creation
     const timers: number[] = []
     const animations: Animation[] = []
 
-    // Wait one frame so overlay refs mount with heroBox dimensions
+    const TOTAL_MS = 1850
+    const handleStartX = cardBox.x + cardBox.w * scaleStartX
+    const handleStartY = cardBox.y + cardBox.h * scaleStartY
+    const handleEndX = cardBox.x + cardBox.w
+    const handleEndY = cardBox.y + cardBox.h
+
     rafId = window.requestAnimationFrame(() => {
       if (cancelled) return
       const cursorEl = cursorRef.current
       const boxEl = selectBoxRef.current
       if (!cursorEl || !boxEl) return
 
-      const scaleStartX = 0.84
-      const scaleStartY = 0.78
-
-      // Phase 1: Hero creation sweep (0 -> 520ms)
       card.style.transformOrigin = 'top left'
       card.style.transform = `scale(${scaleStartX}, ${scaleStartY})`
 
-      const boxCreate = boxEl.animate(
+      // Single continuous GPU-composited cursor timeline:
+      // 0% -> 24%: create hero frame
+      // 24% -> 40%: glide straight onto Kopy Notes bottom-right corner handle
+      // 40% -> 76%: drag corner handle outward to resize card to 100%
+      // 76% -> 100%: pause on snap, then fade away gracefully
+      const cursorAnim = cursorEl.animate(
+        [
+          {
+            offset: 0,
+            opacity: 0,
+            transform: `translate3d(${heroBox.x + 22}px, ${heroBox.y + 18}px, 0) scale(0.94)`,
+            easing: EASE_OUT,
+          },
+          {
+            offset: 0.24,
+            opacity: 1,
+            transform: `translate3d(${heroBox.x + heroBox.w * 0.62}px, ${heroBox.y + heroBox.h * 0.54}px, 0) scale(1)`,
+            easing: 'cubic-bezier(0.77, 0, 0.175, 1)',
+          },
+          {
+            offset: 0.4,
+            opacity: 1,
+            transform: `translate3d(${handleStartX}px, ${handleStartY}px, 0) scale(1)`,
+            easing: EASE_OUT,
+          },
+          {
+            offset: 0.76,
+            opacity: 1,
+            transform: `translate3d(${handleEndX}px, ${handleEndY}px, 0) scale(1)`,
+            easing: EASE_OUT,
+          },
+          {
+            offset: 0.86,
+            opacity: 1,
+            transform: `translate3d(${handleEndX}px, ${handleEndY}px, 0) scale(1)`,
+            easing: EASE_OUT,
+          },
+          {
+            offset: 1,
+            opacity: 0,
+            transform: `translate3d(${handleEndX + 16}px, ${handleEndY + 22}px, 0) scale(0.92)`,
+          },
+        ],
+        { duration: TOTAL_MS, fill: 'forwards' },
+      )
+      animations.push(cursorAnim)
+
+      // Hero frame reveal (0 -> 440ms)
+      const heroBoxAnim = boxEl.animate(
         [
           { opacity: 0, transform: 'scale(0.92)' },
           { opacity: 1, transform: 'scale(1)' },
         ],
         { duration: 420, easing: EASE_OUT, fill: 'forwards' },
       )
-      animations.push(boxCreate)
+      animations.push(heroBoxAnim)
 
-      const cursorHero = cursorEl.animate(
-        [
-          {
-            opacity: 0,
-            transform: `translate3d(${heroBox.x + 24}px, ${heroBox.y + 18}px, 0) scale(0.94)`,
-          },
-          {
-            opacity: 1,
-            transform: `translate3d(${heroBox.x + heroBox.w * 0.64}px, ${heroBox.y + heroBox.h * 0.56}px, 0) scale(1)`,
-          },
-        ],
-        { duration: 460, easing: EASE_OUT, fill: 'forwards' },
-      )
-      animations.push(cursorHero)
-
-      // Animate hero width readout
-      const startTime = performance.now()
-      const tickHeroDims = (now: number) => {
+      // Synchronized live dimension readout + card resize at 40% (740ms) -> 76% (1406ms)
+      const startPerf = performance.now()
+      const updateDims = (now: number) => {
         if (cancelled) return
-        const p = Math.min(1, (now - startTime) / 420)
-        const eased = 1 - Math.pow(1 - p, 3)
-        setDims({
-          w: Math.round(heroBox.w * (0.86 + 0.14 * eased)),
-          h: Math.round(heroBox.h * (0.86 + 0.14 * eased)),
-        })
-        if (p < 1) {
-          rafId = window.requestAnimationFrame(tickHeroDims)
+        const elapsed = now - startPerf
+        if (elapsed < 480) {
+          const p = Math.min(1, elapsed / 420)
+          const eased = 1 - Math.pow(1 - p, 3)
+          setDims({
+            w: Math.round(heroBox.w * (0.88 + 0.12 * eased)),
+            h: Math.round(heroBox.h * (0.88 + 0.12 * eased)),
+          })
+        } else if (elapsed >= 740 && elapsed <= 1420) {
+          const p = Math.min(1, (elapsed - 740) / 666)
+          const eased = 1 - Math.pow(1 - p, 3)
+          setDims({
+            w: Math.round(cardBox.w * (scaleStartX + (1 - scaleStartX) * eased)),
+            h: Math.round(cardBox.h * (scaleStartY + (1 - scaleStartY) * eased)),
+          })
+        }
+        if (elapsed < TOTAL_MS) {
+          rafId = window.requestAnimationFrame(updateDims)
         }
       }
-      rafId = window.requestAnimationFrame(tickHeroDims)
+      rafId = window.requestAnimationFrame(updateDims)
 
-      // Phase 2: Move cursor to Kopy Notes bottom-right corner handle (520ms)
+      // Switch selection box onto Kopy Notes card as cursor approaches handle (480ms)
       timers.push(
         window.setTimeout(() => {
           if (cancelled) return
@@ -131,122 +177,54 @@ export function CreationCursor({ columnRef, heroRef, cardRef, runKey }: Creation
             w: Math.round(cardBox.w * scaleStartX),
             h: Math.round(cardBox.h * scaleStartY),
           })
-
-          const handleStartX = cardBox.x + cardBox.w * scaleStartX
-          const handleStartY = cardBox.y + cardBox.h * scaleStartY
-          const handleEndX = cardBox.x + cardBox.w
-          const handleEndY = cardBox.y + cardBox.h
-
-          const boxSnapToStart = boxEl.animate(
-            [
-              { opacity: 0.75, transform: `scale(${scaleStartX}, ${scaleStartY})` },
-              { opacity: 1, transform: `scale(${scaleStartX}, ${scaleStartY})` },
-            ],
-            { duration: 220, easing: EASE_OUT, fill: 'forwards' },
-          )
-          animations.push(boxSnapToStart)
-
-          const cursorToHandle = cursorEl.animate(
-            [
-              {
-                opacity: 1,
-                transform: `translate3d(${heroBox.x + heroBox.w * 0.64}px, ${heroBox.y + heroBox.h * 0.56}px, 0)`,
-              },
-              {
-                opacity: 1,
-                transform: `translate3d(${handleStartX}px, ${handleStartY}px, 0)`,
-              },
-            ],
-            { duration: 300, easing: EASE_IN_OUT, fill: 'forwards' },
-          )
-          animations.push(cursorToHandle)
-
-          // Phase 3: Resize card + selection box + cursor locked together (840ms -> 1540ms)
-          timers.push(
-            window.setTimeout(() => {
-              if (cancelled) return
-              const resizeDuration = 660
-
-              const cardResize = card.animate(
-                [
-                  { transform: `scale(${scaleStartX}, ${scaleStartY})` },
-                  { transform: 'scale(1, 1)' },
-                ],
-                { duration: resizeDuration, easing: EASE_OUT, fill: 'forwards' },
-              )
-              animations.push(cardResize)
-
-              const boxResize = boxEl.animate(
-                [
-                  { transform: `scale(${scaleStartX}, ${scaleStartY})` },
-                  { transform: 'scale(1, 1)' },
-                ],
-                { duration: resizeDuration, easing: EASE_OUT, fill: 'forwards' },
-              )
-              animations.push(boxResize)
-
-              const cursorResize = cursorEl.animate(
-                [
-                  { transform: `translate3d(${handleStartX}px, ${handleStartY}px, 0)` },
-                  { transform: `translate3d(${handleEndX}px, ${handleEndY}px, 0)` },
-                ],
-                { duration: resizeDuration, easing: EASE_OUT, fill: 'forwards' },
-              )
-              animations.push(cursorResize)
-
-              const resizeStart = performance.now()
-              const tickResizeDims = (now: number) => {
-                if (cancelled) return
-                const p = Math.min(1, (now - resizeStart) / resizeDuration)
-                const eased = 1 - Math.pow(1 - p, 3)
-                setDims({
-                  w: Math.round(cardBox.w * (scaleStartX + (1 - scaleStartX) * eased)),
-                  h: Math.round(cardBox.h * (scaleStartY + (1 - scaleStartY) * eased)),
-                })
-                if (p < 1) {
-                  rafId = window.requestAnimationFrame(tickResizeDims)
-                }
-              }
-              rafId = window.requestAnimationFrame(tickResizeDims)
-
-              // Phase 4: Snap flash & graceful exit (1540ms -> 2080ms)
-              timers.push(
-                window.setTimeout(() => {
-                  if (cancelled) return
-                  setSnapped(true)
-                  card.style.transform = ''
-                  card.style.transformOrigin = ''
-
-                  const boxOut = boxEl.animate([{ opacity: 1 }, { opacity: 0 }], {
-                    duration: 320,
-                    delay: 140,
-                    easing: EASE_OUT,
-                    fill: 'forwards',
-                  })
-                  animations.push(boxOut)
-
-                  const cursorOut = cursorEl.animate(
-                    [
-                      { opacity: 1, transform: `translate3d(${handleEndX}px, ${handleEndY}px, 0) scale(1)` },
-                      {
-                        opacity: 0,
-                        transform: `translate3d(${handleEndX + 18}px, ${handleEndY + 26}px, 0) scale(0.92)`,
-                      },
-                    ],
-                    { duration: 360, delay: 140, easing: EASE_OUT, fill: 'forwards' },
-                  )
-                  animations.push(cursorOut)
-
-                  timers.push(
-                    window.setTimeout(() => {
-                      if (!cancelled) setVisible(false)
-                    }, 540),
-                  )
-                }, resizeDuration + 20),
-              )
-            }, 320),
-          )
+          boxEl.getAnimations().forEach((a) => a.cancel())
+          boxEl.style.transform = `scale(${scaleStartX}, ${scaleStartY})`
+          boxEl.style.opacity = '1'
         }, 480),
+      )
+
+      // Locked resize of Kopy Notes card + selection box (740ms -> 1406ms)
+      timers.push(
+        window.setTimeout(() => {
+          if (cancelled) return
+          const dur = 666
+          animations.push(
+            card.animate(
+              [{ transform: `scale(${scaleStartX}, ${scaleStartY})` }, { transform: 'scale(1, 1)' }],
+              { duration: dur, easing: EASE_OUT, fill: 'forwards' },
+            ),
+          )
+          animations.push(
+            boxEl.animate(
+              [{ transform: `scale(${scaleStartX}, ${scaleStartY})` }, { transform: 'scale(1, 1)' }],
+              { duration: dur, easing: EASE_OUT, fill: 'forwards' },
+            ),
+          )
+        }, 740),
+      )
+
+      // Snap flash (1410ms) + fade selection out (1580ms -> 1850ms)
+      timers.push(
+        window.setTimeout(() => {
+          if (cancelled) return
+          setSnapped(true)
+          card.style.transform = ''
+          card.style.transformOrigin = ''
+          animations.push(
+            boxEl.animate([{ opacity: 1 }, { opacity: 0 }], {
+              duration: 280,
+              delay: 140,
+              easing: EASE_OUT,
+              fill: 'forwards',
+            }),
+          )
+        }, 1410),
+      )
+
+      timers.push(
+        window.setTimeout(() => {
+          if (!cancelled) setVisible(false)
+        }, TOTAL_MS + 60),
       )
     })
 
