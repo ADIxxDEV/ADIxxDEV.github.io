@@ -6,6 +6,7 @@ import {
   Check,
   Code2,
   Copy,
+  GitBranch,
   GitFork,
   Github,
   Layers,
@@ -26,8 +27,33 @@ import { INITIAL_CONTRIBUTIONS, type ContributionDay } from './data/contribution
 import { ProjectSheet } from './components/ProjectSheet'
 import { CommandMenu } from './components/CommandMenu'
 import { CreationCursor } from './components/CreationCursor'
+import { NameSideAnimation } from './components/NameSideAnimation'
 
 type SectionId = 'work' | 'activity' | 'connect'
+
+interface MonthMarker {
+  col: number
+  label: string
+}
+
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+function getMonthMarkers(days: ContributionDay[]): MonthMarker[] {
+  const markers: MonthMarker[] = []
+  let lastMonth = -1
+  for (let col = 0; col < Math.floor(days.length / 7); col += 1) {
+    const day = days[col * 7]
+    if (!day) continue
+    const monthIdx = Number(day.d.slice(5, 7)) - 1
+    if (monthIdx !== lastMonth && col <= 21) {
+      if (markers.length === 0 || col - markers[markers.length - 1].col >= 3) {
+        markers.push({ col: col + 1, label: MONTH_NAMES[monthIdx] ?? '' })
+      }
+      lastMonth = monthIdx
+    }
+  }
+  return markers
+}
 
 function getIstTimeWithSeconds(): string {
   return new Intl.DateTimeFormat('en-IN', {
@@ -251,6 +277,8 @@ export function App() {
     forks: kopyStats.forks,
   }
 
+  const monthMarkers = getMonthMarkers(contribData.days)
+
   return (
     <>
       <div className="blueprint-backdrop" aria-hidden="true" />
@@ -311,50 +339,54 @@ export function App() {
             <section ref={heroRef} className="hero grid-band">
               <CrossCorners />
               <div className="identity-row">
-                <div className="avatar-frame">
-                  {!avatarFailed ? (
-                    <img
-                      src={PROFILE.avatarUrl}
-                      alt={`${PROFILE.fullName} profile portrait`}
-                      className="avatar-img"
-                      width={40}
-                      height={40}
-                      decoding="async"
-                      onError={() => setAvatarFailed(true)}
-                    />
-                  ) : (
-                    <svg
-                      width={40}
-                      height={40}
-                      viewBox="0 0 40 40"
-                      fill="none"
-                      role="img"
-                      aria-label={PROFILE.fullName}
-                    >
-                      <rect width="40" height="40" fill="#16171D" />
-                      <text
-                        x="20"
-                        y="25"
-                        textAnchor="middle"
-                        fill="#F4F4F5"
-                        fontFamily="Instrument Sans, sans-serif"
-                        fontSize="16"
-                        fontWeight="600"
+                <div className="identity-left">
+                  <div className="avatar-frame">
+                    {!avatarFailed ? (
+                      <img
+                        src={PROFILE.avatarUrl}
+                        alt={`${PROFILE.fullName} profile portrait`}
+                        className="avatar-img"
+                        width={40}
+                        height={40}
+                        decoding="async"
+                        onError={() => setAvatarFailed(true)}
+                      />
+                    ) : (
+                      <svg
+                        width={40}
+                        height={40}
+                        viewBox="0 0 40 40"
+                        fill="none"
+                        role="img"
+                        aria-label={PROFILE.fullName}
                       >
-                        A
-                      </text>
-                    </svg>
-                  )}
-                </div>
-                <div className="identity-meta">
-                  <div className="identity-name-row">
-                    <span className="identity-name">{PROFILE.fullName}</span>
-                    <BadgeCheck size={14} strokeWidth={2} className="verified-icon" aria-hidden="true" />
+                        <rect width="40" height="40" fill="#16171D" />
+                        <text
+                          x="20"
+                          y="25"
+                          textAnchor="middle"
+                          fill="#F4F4F5"
+                          fontFamily="Instrument Sans, sans-serif"
+                          fontSize="16"
+                          fontWeight="600"
+                        >
+                          A
+                        </text>
+                      </svg>
+                    )}
                   </div>
-                  <span className="identity-sub">
-                    Founder, {PROFILE.studio} · {PROFILE.location}
-                  </span>
+                  <div className="identity-meta">
+                    <div className="identity-name-row">
+                      <span className="identity-name">{PROFILE.fullName}</span>
+                      <BadgeCheck size={14} strokeWidth={2} className="verified-icon" aria-hidden="true" />
+                    </div>
+                    <span className="identity-sub">
+                      Founder, {PROFILE.studio} · {PROFILE.location}
+                    </span>
+                  </div>
                 </div>
+
+                <NameSideAnimation />
               </div>
 
               <h1 className="hero-title">{PROFILE.headline}</h1>
@@ -389,12 +421,57 @@ export function App() {
                     C
                   </kbd>
                 </button>
+                <a
+                  href={PROFILE.githubProfileUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn btn-dashed"
+                >
+                  <Github size={14} strokeWidth={1.6} aria-hidden="true" />
+                  <span>GitHub</span>
+                  <ArrowUpRight size={13} strokeWidth={1.6} aria-hidden="true" />
+                </a>
                 <a href={`mailto:${PROFILE.email}`} className="btn btn-dashed btn-mono">
                   <Send size={13} strokeWidth={1.6} aria-hidden="true" />
                   <span>{PROFILE.email}</span>
                 </a>
               </div>
             </section>
+
+            <div className="hatch-band" aria-hidden="true">
+              <CrossCorners />
+            </div>
+
+            {/* About Me */}
+            <section id="about-me">
+              <div className="section-header-band grid-band">
+                <CrossCorners />
+                <h2 className="section-title-mixed">
+                  About <strong>Me.</strong>
+                </h2>
+                <span className="section-meta">{PROFILE.experienceLabel} · Self-taught</span>
+              </div>
+
+              <div className="about-block grid-band">
+                <CrossCorners />
+                <p className="about-copy">
+                  A student from a small city, <strong>self-taught dev</strong>. Maybe nothing left in tech
+                  to explore — from <strong>AI fine-tuning</strong> to <strong>app development</strong> to{' '}
+                  <strong>kernel-level changes</strong>, all done with more than{' '}
+                  <strong>3 years of experience</strong>.
+                </p>
+                <div className="about-callout">
+                  <span className="about-callout-left">
+                    <GitBranch size={13} strokeWidth={1.7} className="about-callout-icon" aria-hidden="true" />
+                    <span>{PROFILE.aboutHighlight}</span>
+                  </span>
+                </div>
+              </div>
+            </section>
+
+            <div className="hatch-band" aria-hidden="true">
+              <CrossCorners />
+            </div>
 
             <div className="hatch-band" aria-hidden="true">
               <CrossCorners />
@@ -514,11 +591,30 @@ export function App() {
                 <h2 className="section-title-mixed">
                   My activity on <strong>GitHub.</strong>
                 </h2>
-                <span className="section-meta">Last 24w</span>
+                <a
+                  href={PROFILE.githubProfileUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="section-header-link"
+                >
+                  <span>@ADIxxDEV</span>
+                  <ArrowUpRight size={12} strokeWidth={1.6} aria-hidden="true" />
+                </a>
               </div>
 
               <div ref={activityRef} className="activity-block grid-band">
                 <CrossCorners />
+                <div className="heatmap-months" aria-hidden="true">
+                  {monthMarkers.map((m) => (
+                    <span
+                      key={`${m.col}-${m.label}`}
+                      className="heatmap-month-label"
+                      style={{ gridColumnStart: m.col }}
+                    >
+                      {m.label}
+                    </span>
+                  ))}
+                </div>
                 <div
                   className="heatmap-grid"
                   role="img"

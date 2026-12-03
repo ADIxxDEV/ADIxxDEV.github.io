@@ -37,11 +37,11 @@
 
   --signal-live: var(--emerald-400);
 
-  /* Monochrome heatmap scale (SayeedJoy-inspired) */
-  --heat-0: #16171d;
-  --heat-1: #32343e;
-  --heat-2: #5a5d6c;
-  --heat-3: #9a9da9;
+  /* Monochrome heatmap scale (higher contrast against obsidian) */
+  --heat-0: #16181f;
+  --heat-1: #303441;
+  --heat-2: #585e72;
+  --heat-3: #9ba1b3;
   --heat-4: #f4f4f5;
 
   /* Typography */

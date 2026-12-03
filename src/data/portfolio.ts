@@ -33,6 +33,10 @@ export const PROFILE = {
   statusLabel: 'Open to work',
   headline: 'Building offline-first tools and clean web systems',
   bio: 'Full-stack developer and founder of ADIxINFINITY. Crafting local-first desktop, mobile, and web software with TypeScript, React, and Python.',
+  aboutMe:
+    'A student from a small city, self-taught dev. Maybe nothing left in tech to explore — from AI fine-tuning to app development to kernel-level changes, all done with more than 3 years of experience.',
+  aboutHighlight: 'Knows Git and deployments better than AI.',
+  experienceLabel: '3+ yrs exp',
   githubProfileUrl: 'https://github.com/ADIxxDEV',
   githubReposUrl: 'https://github.com/ADIxxDEV?tab=repositories',
   siteUrl: 'https://adixxdev.github.io',
