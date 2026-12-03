@@ -308,7 +308,7 @@ export function App() {
           </header>
 
           <main id="main-content" tabIndex={-1}>
-            <section ref={heroRef} className="hero grid-band band-stagger band-stagger-1">
+            <section ref={heroRef} className="hero grid-band">
               <CrossCorners />
               <div className="identity-row">
                 <div className="avatar-frame">
@@ -401,7 +401,7 @@ export function App() {
             </div>
 
             {/* Selected Work — Kopy Notes only (Name, Stars, Forks, Stack, Links) */}
-            <section id="work" className="band-stagger band-stagger-2">
+            <section id="work">
               <div className="section-header-band grid-band">
                 <CrossCorners />
                 <h2 className="section-title-mixed">
