@@ -89,6 +89,8 @@ export function App() {
   const columnRef = useRef<HTMLDivElement | null>(null)
   const heroRef = useRef<HTMLElement | null>(null)
   const cardRef = useRef<HTMLElement | null>(null)
+  const activityRef = useRef<HTMLDivElement | null>(null)
+  const stackRef = useRef<HTMLDivElement | null>(null)
 
   const [selectedProject, setSelectedProject] = useState<ProjectItem | null>(null)
   const [cmdOpen, setCmdOpen] = useState(false)
@@ -96,6 +98,7 @@ export function App() {
   const [avatarFailed, setAvatarFailed] = useState(false)
   const [activeSection, setActiveSection] = useState<SectionId>('work')
   const [animRunKey, setAnimRunKey] = useState(0)
+  const [hoveredDay, setHoveredDay] = useState<ContributionDay | null>(null)
   const [istTime, setIstTime] = useState<string>(() => getIstTimeWithSeconds())
   const [kopyStats, setKopyStats] = useState({
     stars: KOPY_NOTES.stars,
@@ -234,6 +237,8 @@ export function App() {
       }
       if (e.key.toLowerCase() === 'c') {
         void copyEmail()
+      } else if (e.key.toLowerCase() === 'r') {
+        setAnimRunKey((k) => k + 1)
       }
     }
     window.addEventListener('keydown', onKeyDown)
@@ -260,6 +265,8 @@ export function App() {
             columnRef={columnRef}
             heroRef={heroRef}
             cardRef={cardRef}
+            activityRef={activityRef}
+            stackRef={stackRef}
             runKey={animRunKey}
           />
           <header className="topbar grid-band">
@@ -406,6 +413,10 @@ export function App() {
               <div className="project-block grid-band">
                 <CrossCorners />
                 <article ref={cardRef} className="project-card-frame">
+                  <span className="card-corner-tick card-corner-tl" aria-hidden="true" />
+                  <span className="card-corner-tick card-corner-tr" aria-hidden="true" />
+                  <span className="card-corner-tick card-corner-bl" aria-hidden="true" />
+                  <span className="card-corner-tick card-corner-br" aria-hidden="true" />
                   <div className="project-card-body">
                     <div className="project-header-row">
                       <div className="project-title-group">
@@ -506,20 +517,30 @@ export function App() {
                 <span className="section-meta">Last 24w</span>
               </div>
 
-              <div className="activity-block grid-band">
+              <div ref={activityRef} className="activity-block grid-band">
                 <CrossCorners />
-                <div className="heatmap-grid" role="img" aria-label="GitHub contribution activity grid">
+                <div
+                  className="heatmap-grid"
+                  role="img"
+                  aria-label="GitHub contribution activity grid"
+                  onMouseLeave={() => setHoveredDay(null)}
+                >
                   {contribData.days.map((day) => (
                     <span
                       key={day.d}
                       className="heat-cell"
                       data-level={day.l}
                       title={`${day.d}: ${day.c} contribution${day.c === 1 ? '' : 's'}`}
+                      onMouseEnter={() => setHoveredDay(day)}
                     />
                   ))}
                 </div>
                 <div className="activity-footer">
-                  <span>{contribData.total.toLocaleString()} contributions · last year</span>
+                  <span>
+                    {hoveredDay
+                      ? `${hoveredDay.c} contribution${hoveredDay.c === 1 ? '' : 's'} · ${hoveredDay.d}`
+                      : `${contribData.total.toLocaleString()} contributions · last year`}
+                  </span>
                   <span className="heat-legend" aria-hidden="true">
                     <span>Less</span>
                     {[0, 1, 2, 3, 4].map((lvl) => (
@@ -542,7 +563,7 @@ export function App() {
                 <span className="section-meta">{PROFILE.studio}</span>
               </div>
 
-              <div className="matrix-2x2 grid-band">
+              <div ref={stackRef} className="matrix-2x2 grid-band">
                 <CrossCorners />
                 <span className="cross-node cross-bc" aria-hidden="true" />
                 <span className="matrix-center-cross" aria-hidden="true" />
@@ -666,6 +687,7 @@ export function App() {
         onCopyEmail={copyEmail}
         copied={copied}
         onOpenProjectDetails={() => setSelectedProject(projectWithLiveStats)}
+        onReplayCursor={() => setAnimRunKey((k) => k + 1)}
       />
 
       <div className="visually-hidden" aria-live="polite">

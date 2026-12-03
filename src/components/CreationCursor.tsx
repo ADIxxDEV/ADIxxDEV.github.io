@@ -4,6 +4,8 @@ interface CreationCursorProps {
   columnRef: React.RefObject<HTMLDivElement | null>
   heroRef: React.RefObject<HTMLElement | null>
   cardRef: React.RefObject<HTMLElement | null>
+  activityRef: React.RefObject<HTMLDivElement | null>
+  stackRef: React.RefObject<HTMLDivElement | null>
   runKey: number
 }
 
@@ -15,8 +17,26 @@ interface BoxRect {
 }
 
 const EASE_OUT = 'cubic-bezier(0.23, 1, 0.32, 1)'
+const EASE_IN_OUT = 'cubic-bezier(0.77, 0, 0.175, 1)'
 
-export function CreationCursor({ columnRef, heroRef, cardRef, runKey }: CreationCursorProps) {
+function measureRelative(el: HTMLElement, colRect: DOMRect): BoxRect {
+  const r = el.getBoundingClientRect()
+  return {
+    x: Math.round(r.left - colRect.left),
+    y: Math.round(r.top - colRect.top),
+    w: Math.round(r.width),
+    h: Math.round(r.height),
+  }
+}
+
+export function CreationCursor({
+  columnRef,
+  heroRef,
+  cardRef,
+  activityRef,
+  stackRef,
+  runKey,
+}: CreationCursorProps) {
   const [visible, setVisible] = useState(false)
   const [boxRect, setBoxRect] = useState<BoxRect | null>(null)
   const [dims, setDims] = useState<{ w: number; h: number }>({ w: 0, h: 0 })
@@ -35,25 +55,15 @@ export function CreationCursor({ columnRef, heroRef, cardRef, runKey }: Creation
     const col = columnRef.current
     const hero = heroRef.current
     const card = cardRef.current
-    if (!col || !hero || !card) return
+    const activity = activityRef.current
+    const stack = stackRef.current
+    if (!col || !hero || !card || !activity || !stack) return
 
     const colRect = col.getBoundingClientRect()
-    const hRect = hero.getBoundingClientRect()
-    const cRect = card.getBoundingClientRect()
-
-    const heroBox: BoxRect = {
-      x: Math.round(hRect.left - colRect.left),
-      y: Math.round(hRect.top - colRect.top),
-      w: Math.round(hRect.width),
-      h: Math.round(hRect.height),
-    }
-
-    const cardBox: BoxRect = {
-      x: Math.round(cRect.left - colRect.left),
-      y: Math.round(cRect.top - colRect.top),
-      w: Math.round(cRect.width),
-      h: Math.round(cRect.height),
-    }
+    const heroBox = measureRelative(hero, colRect)
+    const cardBox = measureRelative(card, colRect)
+    const activityBox = measureRelative(activity, colRect)
+    const stackBox = measureRelative(stack, colRect)
 
     const scaleStartX = 0.84
     const scaleStartY = 0.78
@@ -69,11 +79,15 @@ export function CreationCursor({ columnRef, heroRef, cardRef, runKey }: Creation
     const timers: number[] = []
     const animations: Animation[] = []
 
-    const TOTAL_MS = 1850
+    const TOTAL_MS = 2500
     const handleStartX = cardBox.x + cardBox.w * scaleStartX
     const handleStartY = cardBox.y + cardBox.h * scaleStartY
     const handleEndX = cardBox.x + cardBox.w
     const handleEndY = cardBox.y + cardBox.h
+    const activityTargetX = activityBox.x + activityBox.w * 0.72
+    const activityTargetY = activityBox.y + activityBox.h * 0.62
+    const stackCrossX = stackBox.x + stackBox.w * 0.5
+    const stackCrossY = stackBox.y + stackBox.h * 0.5
 
     rafId = window.requestAnimationFrame(() => {
       if (cancelled) return
@@ -84,11 +98,13 @@ export function CreationCursor({ columnRef, heroRef, cardRef, runKey }: Creation
       card.style.transformOrigin = 'top left'
       card.style.transform = `scale(${scaleStartX}, ${scaleStartY})`
 
-      // Single continuous GPU-composited cursor timeline:
-      // 0% -> 24%: create hero frame
-      // 24% -> 40%: glide straight onto Kopy Notes bottom-right corner handle
-      // 40% -> 76%: drag corner handle outward to resize card to 100%
-      // 76% -> 100%: pause on snap, then fade away gracefully
+      // Single continuous GPU-composited cursor timeline across all sections:
+      // 0%   -> 16% (400ms): create Hero frame
+      // 16%  -> 28% (700ms): glide straight onto Kopy Notes bottom-right corner handle
+      // 28%  -> 56% (1400ms): drag handle outward to resize Kopy Notes to 100%
+      // 56%  -> 74% (1850ms): continue down across GitHub activity heatmap
+      // 74%  -> 88% (2200ms): snap onto Stack matrix center + crosshair
+      // 88%  -> 100% (2500ms): settle & fade out gracefully
       const cursorAnim = cursorEl.animate(
         [
           {
@@ -98,63 +114,70 @@ export function CreationCursor({ columnRef, heroRef, cardRef, runKey }: Creation
             easing: EASE_OUT,
           },
           {
-            offset: 0.24,
+            offset: 0.16,
             opacity: 1,
             transform: `translate3d(${heroBox.x + heroBox.w * 0.62}px, ${heroBox.y + heroBox.h * 0.54}px, 0) scale(1)`,
-            easing: 'cubic-bezier(0.77, 0, 0.175, 1)',
+            easing: EASE_IN_OUT,
           },
           {
-            offset: 0.4,
+            offset: 0.28,
             opacity: 1,
             transform: `translate3d(${handleStartX}px, ${handleStartY}px, 0) scale(1)`,
             easing: EASE_OUT,
           },
           {
-            offset: 0.76,
+            offset: 0.56,
             opacity: 1,
             transform: `translate3d(${handleEndX}px, ${handleEndY}px, 0) scale(1)`,
-            easing: EASE_OUT,
+            easing: EASE_IN_OUT,
           },
           {
-            offset: 0.86,
+            offset: 0.74,
             opacity: 1,
-            transform: `translate3d(${handleEndX}px, ${handleEndY}px, 0) scale(1)`,
+            transform: `translate3d(${activityTargetX}px, ${activityTargetY}px, 0) scale(1)`,
+            easing: EASE_IN_OUT,
+          },
+          {
+            offset: 0.88,
+            opacity: 1,
+            transform: `translate3d(${stackCrossX}px, ${stackCrossY}px, 0) scale(1)`,
             easing: EASE_OUT,
           },
           {
             offset: 1,
             opacity: 0,
-            transform: `translate3d(${handleEndX + 16}px, ${handleEndY + 22}px, 0) scale(0.92)`,
+            transform: `translate3d(${stackCrossX + 14}px, ${stackCrossY + 18}px, 0) scale(0.92)`,
           },
         ],
         { duration: TOTAL_MS, fill: 'forwards' },
       )
       animations.push(cursorAnim)
 
-      // Hero frame reveal (0 -> 440ms)
-      const heroBoxAnim = boxEl.animate(
-        [
-          { opacity: 0, transform: 'scale(0.92)' },
-          { opacity: 1, transform: 'scale(1)' },
-        ],
-        { duration: 420, easing: EASE_OUT, fill: 'forwards' },
+      // Hero frame reveal
+      animations.push(
+        boxEl.animate(
+          [
+            { opacity: 0, transform: 'scale(0.93)' },
+            { opacity: 1, transform: 'scale(1)' },
+          ],
+          { duration: 380, easing: EASE_OUT, fill: 'forwards' },
+        ),
       )
-      animations.push(heroBoxAnim)
 
-      // Synchronized live dimension readout + card resize at 40% (740ms) -> 76% (1406ms)
+      // Live dimension counter synced to timeline
       const startPerf = performance.now()
       const updateDims = (now: number) => {
         if (cancelled) return
         const elapsed = now - startPerf
-        if (elapsed < 480) {
-          const p = Math.min(1, elapsed / 420)
+        if (elapsed < 400) {
+          const p = Math.min(1, elapsed / 380)
           const eased = 1 - Math.pow(1 - p, 3)
           setDims({
             w: Math.round(heroBox.w * (0.88 + 0.12 * eased)),
             h: Math.round(heroBox.h * (0.88 + 0.12 * eased)),
           })
-        } else if (elapsed >= 740 && elapsed <= 1420) {
-          const p = Math.min(1, (elapsed - 740) / 666)
+        } else if (elapsed >= 700 && elapsed <= 1400) {
+          const p = Math.min(1, (elapsed - 700) / 700)
           const eased = 1 - Math.pow(1 - p, 3)
           setDims({
             w: Math.round(cardBox.w * (scaleStartX + (1 - scaleStartX) * eased)),
@@ -167,7 +190,7 @@ export function CreationCursor({ columnRef, heroRef, cardRef, runKey }: Creation
       }
       rafId = window.requestAnimationFrame(updateDims)
 
-      // Switch selection box onto Kopy Notes card as cursor approaches handle (480ms)
+      // 420ms: Switch selection box to compressed Kopy Notes card as cursor approaches handle
       timers.push(
         window.setTimeout(() => {
           if (cancelled) return
@@ -180,45 +203,90 @@ export function CreationCursor({ columnRef, heroRef, cardRef, runKey }: Creation
           boxEl.getAnimations().forEach((a) => a.cancel())
           boxEl.style.transform = `scale(${scaleStartX}, ${scaleStartY})`
           boxEl.style.opacity = '1'
-        }, 480),
+        }, 420),
       )
 
-      // Locked resize of Kopy Notes card + selection box (740ms -> 1406ms)
+      // 700ms -> 1400ms: Locked resize of Kopy Notes card + selection box
+      let cardResizeAnim: Animation | null = null
       timers.push(
         window.setTimeout(() => {
           if (cancelled) return
-          const dur = 666
-          animations.push(
-            card.animate(
-              [{ transform: `scale(${scaleStartX}, ${scaleStartY})` }, { transform: 'scale(1, 1)' }],
-              { duration: dur, easing: EASE_OUT, fill: 'forwards' },
-            ),
+          const dur = 700
+          cardResizeAnim = card.animate(
+            [{ transform: `scale(${scaleStartX}, ${scaleStartY})` }, { transform: 'scale(1, 1)' }],
+            { duration: dur, easing: EASE_OUT, fill: 'forwards' },
           )
+          animations.push(cardResizeAnim)
           animations.push(
             boxEl.animate(
               [{ transform: `scale(${scaleStartX}, ${scaleStartY})` }, { transform: 'scale(1, 1)' }],
               { duration: dur, easing: EASE_OUT, fill: 'forwards' },
             ),
           )
-        }, 740),
+        }, 700),
       )
 
-      // Snap flash (1410ms) + fade selection out (1580ms -> 1850ms)
+      // 1420ms: Move selection box onto GitHub activity grid
       timers.push(
         window.setTimeout(() => {
           if (cancelled) return
-          setSnapped(true)
+          if (cardResizeAnim) cardResizeAnim.cancel()
           card.style.transform = ''
           card.style.transformOrigin = ''
+
+          setBoxLabel('github.activity')
+          setBoxRect(activityBox)
+          setDims({ w: activityBox.w, h: activityBox.h })
+          boxEl.getAnimations().forEach((a) => a.cancel())
+          boxEl.style.transform = 'scale(1)'
+          animations.push(
+            boxEl.animate(
+              [
+                { opacity: 0.7, transform: 'scale(0.97)' },
+                { opacity: 1, transform: 'scale(1)' },
+              ],
+              { duration: 340, easing: EASE_OUT, fill: 'forwards' },
+            ),
+          )
+          animations.push(
+            activity.animate(
+              [
+                { opacity: 0.65, transform: 'scale(0.985)' },
+                { opacity: 1, transform: 'scale(1)' },
+              ],
+              { duration: 380, easing: EASE_OUT },
+            ),
+          )
+        }, 1420),
+      )
+
+      // 1860ms: Snap selection onto Stack 2x2 matrix & flash emerald
+      timers.push(
+        window.setTimeout(() => {
+          if (cancelled) return
+          setBoxLabel('stack.matrix')
+          setBoxRect(stackBox)
+          setDims({ w: stackBox.w, h: stackBox.h })
+          setSnapped(true)
+          boxEl.getAnimations().forEach((a) => a.cancel())
+          animations.push(
+            boxEl.animate(
+              [
+                { opacity: 0.85, transform: 'scale(0.97)' },
+                { opacity: 1, transform: 'scale(1)' },
+              ],
+              { duration: 260, easing: EASE_OUT, fill: 'forwards' },
+            ),
+          )
           animations.push(
             boxEl.animate([{ opacity: 1 }, { opacity: 0 }], {
               duration: 280,
-              delay: 140,
+              delay: 320,
               easing: EASE_OUT,
               fill: 'forwards',
             }),
           )
-        }, 1410),
+        }, 1860),
       )
 
       timers.push(
@@ -238,7 +306,7 @@ export function CreationCursor({ columnRef, heroRef, cardRef, runKey }: Creation
         card.style.transformOrigin = ''
       }
     }
-  }, [columnRef, heroRef, cardRef, runKey])
+  }, [columnRef, heroRef, cardRef, activityRef, stackRef, runKey])
 
   if (!visible || !boxRect) return null
 

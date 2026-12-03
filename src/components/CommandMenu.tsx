@@ -8,6 +8,7 @@ interface CommandMenuProps {
   onCopyEmail: () => void
   copied: boolean
   onOpenProjectDetails: () => void
+  onReplayCursor: () => void
 }
 
 export function CommandMenu({
@@ -16,6 +17,7 @@ export function CommandMenu({
   onCopyEmail,
   copied,
   onOpenProjectDetails,
+  onReplayCursor,
 }: CommandMenuProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null)
   const pressedOutsideRef = useRef(false)
@@ -71,6 +73,16 @@ export function CommandMenu({
       run: () => {
         dialogRef.current?.close()
         onOpenProjectDetails()
+      },
+    },
+    {
+      id: 'replay-cursor',
+      label: 'Replay creation cursor animation',
+      hint: 'R',
+      icon: Terminal,
+      run: () => {
+        dialogRef.current?.close()
+        onReplayCursor()
       },
     },
     {
