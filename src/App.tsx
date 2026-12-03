@@ -114,9 +114,8 @@ function CrossCorners({ top = false, bottom = true }: { top?: boolean; bottom?: 
 export function App() {
   const columnRef = useRef<HTMLDivElement | null>(null)
   const heroRef = useRef<HTMLElement | null>(null)
+  const aboutRef = useRef<HTMLElement | null>(null)
   const cardRef = useRef<HTMLElement | null>(null)
-  const activityRef = useRef<HTMLDivElement | null>(null)
-  const stackRef = useRef<HTMLDivElement | null>(null)
 
   const [selectedProject, setSelectedProject] = useState<ProjectItem | null>(null)
   const [cmdOpen, setCmdOpen] = useState(false)
@@ -292,9 +291,8 @@ export function App() {
           <CreationCursor
             columnRef={columnRef}
             heroRef={heroRef}
+            aboutRef={aboutRef}
             cardRef={cardRef}
-            activityRef={activityRef}
-            stackRef={stackRef}
             runKey={animRunKey}
           />
           <header className="topbar grid-band">
@@ -443,13 +441,13 @@ export function App() {
             </div>
 
             {/* About Me */}
-            <section id="about-me">
+            <section id="about-me" ref={aboutRef}>
               <div className="section-header-band grid-band">
                 <CrossCorners />
                 <h2 className="section-title-mixed">
                   About <strong>Me.</strong>
                 </h2>
-                <span className="section-meta">{PROFILE.experienceLabel} · Self-taught</span>
+                <span className="section-meta">Flexing</span>
               </div>
 
               <div className="about-block grid-band">
@@ -585,7 +583,7 @@ export function App() {
             </div>
 
             {/* Real Monochrome GitHub Activity + 2x2 Stack */}
-            <section id="activity" className="band-stagger band-stagger-3">
+            <section id="activity">
               <div className="section-header-band grid-band">
                 <CrossCorners />
                 <h2 className="section-title-mixed">
@@ -602,7 +600,7 @@ export function App() {
                 </a>
               </div>
 
-              <div ref={activityRef} className="activity-block grid-band">
+              <div className="activity-block grid-band">
                 <CrossCorners />
                 <div className="heatmap-months" aria-hidden="true">
                   {monthMarkers.map((m) => (
@@ -659,7 +657,7 @@ export function App() {
                 <span className="section-meta">{PROFILE.studio}</span>
               </div>
 
-              <div ref={stackRef} className="matrix-2x2 grid-band">
+              <div className="matrix-2x2 grid-band">
                 <CrossCorners />
                 <span className="cross-node cross-bc" aria-hidden="true" />
                 <span className="matrix-center-cross" aria-hidden="true" />
@@ -677,7 +675,7 @@ export function App() {
             </div>
 
             {/* SayeedJoy-inspired Conversational Contact */}
-            <section id="connect" className="band-stagger band-stagger-4">
+            <section id="connect">
               <div className="section-header-band grid-band">
                 <CrossCorners />
                 <h2 className="section-title-mixed">

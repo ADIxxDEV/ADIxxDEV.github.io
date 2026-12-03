@@ -3,9 +3,8 @@ import { useEffect, useRef, useState } from 'react'
 interface CreationCursorProps {
   columnRef: React.RefObject<HTMLDivElement | null>
   heroRef: React.RefObject<HTMLElement | null>
+  aboutRef: React.RefObject<HTMLElement | null>
   cardRef: React.RefObject<HTMLElement | null>
-  activityRef: React.RefObject<HTMLDivElement | null>
-  stackRef: React.RefObject<HTMLDivElement | null>
   runKey: number
 }
 
@@ -19,9 +18,8 @@ interface BoxRect {
 interface SceneMeasurements {
   id: number
   heroBox: BoxRect
+  aboutBox: BoxRect
   cardBox: BoxRect
-  activityBox: BoxRect
-  stackBox: BoxRect
 }
 
 const EASE_OUT = 'cubic-bezier(0.23, 1, 0.32, 1)'
@@ -40,9 +38,8 @@ function measureRelative(el: HTMLElement, colRect: DOMRect): BoxRect {
 export function CreationCursor({
   columnRef,
   heroRef,
+  aboutRef,
   cardRef,
-  activityRef,
-  stackRef,
   runKey,
 }: CreationCursorProps) {
   const [scene, setScene] = useState<SceneMeasurements | null>(null)
@@ -54,7 +51,7 @@ export function CreationCursor({
   const cursorRef = useRef<HTMLDivElement | null>(null)
   const selectBoxRef = useRef<HTMLDivElement | null>(null)
 
-  // Phase 1: Measure layout once fonts/paint settle, then commit `scene` so refs exist
+  // Phase 1: Measure visible top bands without ever scrolling the viewport
   useEffect(() => {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       setScene(null)
@@ -66,27 +63,24 @@ export function CreationCursor({
       if (cancelled) return
       const col = columnRef.current
       const hero = heroRef.current
+      const about = aboutRef.current
       const card = cardRef.current
-      const activity = activityRef.current
-      const stack = stackRef.current
-      if (!col || !hero || !card || !activity || !stack) return
+      if (!col || !hero || !about || !card) return
 
       const colRect = col.getBoundingClientRect()
       const heroBox = measureRelative(hero, colRect)
+      const aboutBox = measureRelative(about, colRect)
       const cardBox = measureRelative(card, colRect)
-      const activityBox = measureRelative(activity, colRect)
-      const stackBox = measureRelative(stack, colRect)
 
       setSnapped(false)
       setBoxLabel('frame.hero')
       setBoxRect(heroBox)
-      setDims({ w: Math.round(heroBox.w * 0.78), h: Math.round(heroBox.h * 0.78) })
+      setDims({ w: Math.round(heroBox.w * 0.84), h: Math.round(heroBox.h * 0.84) })
       setScene({
         id: runKey + 1,
         heroBox,
+        aboutBox,
         cardBox,
-        activityBox,
-        stackBox,
       })
     }, 80)
 
@@ -94,29 +88,32 @@ export function CreationCursor({
       cancelled = true
       window.clearTimeout(startTimer)
     }
-  }, [columnRef, heroRef, cardRef, activityRef, stackRef, runKey])
+  }, [columnRef, heroRef, aboutRef, cardRef, runKey])
 
-  // Phase 2: Runs strictly AFTER `scene` renders into DOM so cursorRef & selectBoxRef are guaranteed non-null
+  // Phase 2: Runs strictly after `scene` commits; keeps all motion cleanly within Hero -> About -> Kopy Notes
   useEffect(() => {
     if (!scene) return
 
     const cursorEl = cursorRef.current
     const boxEl = selectBoxRef.current
     const hero = heroRef.current
+    const about = aboutRef.current
     const card = cardRef.current
-    const activity = activityRef.current
-    if (!cursorEl || !boxEl || !hero || !card || !activity) {
+    if (!cursorEl || !boxEl || !hero || !about || !card) {
       setScene(null)
       return
     }
 
-    const { heroBox, cardBox, activityBox, stackBox } = scene
+    const { heroBox, aboutBox, cardBox } = scene
 
-    const heroStartScale = 0.82
+    const heroStartScale = 0.84
     const heroHandleStartX = heroBox.x + heroBox.w * heroStartScale
     const heroHandleStartY = heroBox.y + heroBox.h * heroStartScale
     const heroHandleEndX = heroBox.x + heroBox.w
     const heroHandleEndY = heroBox.y + heroBox.h
+
+    const aboutTargetX = aboutBox.x + aboutBox.w * 0.72
+    const aboutTargetY = aboutBox.y + aboutBox.h * 0.58
 
     const cardScaleX = 0.78
     const cardScaleY = 0.72
@@ -125,12 +122,7 @@ export function CreationCursor({
     const cardHandleEndX = cardBox.x + cardBox.w
     const cardHandleEndY = cardBox.y + cardBox.h
 
-    const activityTargetX = activityBox.x + activityBox.w * 0.78
-    const activityTargetY = activityBox.y + activityBox.h * 0.65
-    const stackCrossX = stackBox.x + stackBox.w * 0.5
-    const stackCrossY = stackBox.y + stackBox.h * 0.5
-
-    const TOTAL_MS = 2700
+    const TOTAL_MS = 2300
     let cancelled = false
     let rafId = 0
     const timers: number[] = []
@@ -140,13 +132,12 @@ export function CreationCursor({
     card.style.transformOrigin = 'top left'
     card.style.transform = `scale(${cardScaleX}, ${cardScaleY})`
 
-    // Continuous GPU-composited cursor movement across all 4 sections:
-    // 0%   -> 20% (540ms): drag-create Hero frame from 82% -> 100%
-    // 20%  -> 32% (864ms): glide to Kopy Notes bottom-right corner handle
-    // 32%  -> 60% (1620ms): drag corner handle outward to resize Kopy Notes 78%x72% -> 100%
-    // 60%  -> 76% (2052ms): sweep across GitHub contribution grid
-    // 76%  -> 90% (2430ms): snap onto Stack 2x2 center crosshair
-    // 90%  -> 100% (2700ms): lift & fade out cleanly
+    // Continuous GPU-composited timeline staying cleanly inside the top viewport:
+    // 0%   -> 22% (506ms): drag-create Hero frame
+    // 22%  -> 40% (920ms): glide through About Me ("Flexing")
+    // 40%  -> 52% (1196ms): latch onto Kopy Notes bottom-right corner handle
+    // 52%  -> 84% (1932ms): drag handle outward to resize Kopy Notes 78%x72% -> 100%
+    // 84%  -> 100% (2300ms): snap emerald & fade out gracefully
     const cursorAnim = cursorEl.animate(
       [
         {
@@ -162,78 +153,80 @@ export function CreationCursor({
           easing: EASE_OUT,
         },
         {
-          offset: 0.2,
+          offset: 0.22,
           opacity: 1,
           transform: `translate3d(${heroHandleEndX}px, ${heroHandleEndY}px, 0) scale(1)`,
           easing: EASE_IN_OUT,
         },
         {
-          offset: 0.32,
+          offset: 0.4,
+          opacity: 1,
+          transform: `translate3d(${aboutTargetX}px, ${aboutTargetY}px, 0) scale(1)`,
+          easing: EASE_IN_OUT,
+        },
+        {
+          offset: 0.52,
           opacity: 1,
           transform: `translate3d(${cardHandleStartX}px, ${cardHandleStartY}px, 0) scale(1)`,
           easing: EASE_OUT,
         },
         {
-          offset: 0.6,
+          offset: 0.84,
           opacity: 1,
           transform: `translate3d(${cardHandleEndX}px, ${cardHandleEndY}px, 0) scale(1)`,
-          easing: EASE_IN_OUT,
+          easing: EASE_OUT,
         },
         {
-          offset: 0.76,
+          offset: 0.92,
           opacity: 1,
-          transform: `translate3d(${activityTargetX}px, ${activityTargetY}px, 0) scale(1)`,
-          easing: EASE_IN_OUT,
-        },
-        {
-          offset: 0.9,
-          opacity: 1,
-          transform: `translate3d(${stackCrossX}px, ${stackCrossY}px, 0) scale(1)`,
+          transform: `translate3d(${cardHandleEndX}px, ${cardHandleEndY}px, 0) scale(1)`,
           easing: EASE_OUT,
         },
         {
           offset: 1,
           opacity: 0,
-          transform: `translate3d(${stackCrossX + 14}px, ${stackCrossY + 18}px, 0) scale(0.92)`,
+          transform: `translate3d(${cardHandleEndX + 12}px, ${cardHandleEndY + 14}px, 0) scale(0.92)`,
         },
       ],
       { duration: TOTAL_MS, fill: 'forwards' },
     )
     animations.push(cursorAnim)
 
-    // Stage 1 (0 -> 540ms): Drag-create Hero frame
-    const heroBoxAnim = boxEl.animate(
-      [
-        { opacity: 0.2, transform: `scale(${heroStartScale})` },
-        { opacity: 1, transform: 'scale(1)' },
-      ],
-      { duration: 540, easing: EASE_OUT, fill: 'forwards' },
+    // Stage 1 (0 -> 506ms): Drag-create Hero frame
+    animations.push(
+      boxEl.animate(
+        [
+          { opacity: 0.2, transform: `scale(${heroStartScale})` },
+          { opacity: 1, transform: 'scale(1)' },
+        ],
+        { duration: 506, easing: EASE_OUT, fill: 'forwards' },
+      ),
     )
-    animations.push(heroBoxAnim)
 
-    const heroRevealAnim = hero.animate(
-      [
-        { opacity: 0.75, transform: 'scale(0.96)' },
-        { opacity: 1, transform: 'scale(1)' },
-      ],
-      { duration: 540, easing: EASE_OUT },
+    animations.push(
+      hero.animate(
+        [
+          { opacity: 0.78, transform: 'scale(0.97)' },
+          { opacity: 1, transform: 'scale(1)' },
+        ],
+        { duration: 506, easing: EASE_OUT },
+      ),
     )
-    animations.push(heroRevealAnim)
 
-    // Synchronized live pixel dimension counter
+    // Live pixel dimension readout
     const startPerf = performance.now()
     const tickDims = (now: number) => {
       if (cancelled) return
       const elapsed = now - startPerf
-      if (elapsed <= 540) {
-        const p = Math.min(1, elapsed / 540)
+      if (elapsed <= 506) {
+        const p = Math.min(1, elapsed / 506)
         const eased = 1 - Math.pow(1 - p, 3)
         setDims({
           w: Math.round(heroBox.w * (heroStartScale + (1 - heroStartScale) * eased)),
           h: Math.round(heroBox.h * (heroStartScale + (1 - heroStartScale) * eased)),
         })
-      } else if (elapsed >= 864 && elapsed <= 1620) {
-        const p = Math.min(1, (elapsed - 864) / 756)
+      } else if (elapsed >= 1196 && elapsed <= 1932) {
+        const p = Math.min(1, (elapsed - 1196) / 736)
         const eased = 1 - Math.pow(1 - p, 3)
         setDims({
           w: Math.round(cardBox.w * (cardScaleX + (1 - cardScaleX) * eased)),
@@ -246,7 +239,36 @@ export function CreationCursor({
     }
     rafId = window.requestAnimationFrame(tickDims)
 
-    // Stage 2 (560ms): Switch selection frame onto compressed Kopy Notes card
+    // Stage 2 (530ms): Frame About Me section
+    timers.push(
+      window.setTimeout(() => {
+        if (cancelled) return
+        setBoxLabel('about.me')
+        setBoxRect(aboutBox)
+        setDims({ w: aboutBox.w, h: aboutBox.h })
+        boxEl.getAnimations().forEach((a) => a.cancel())
+        animations.push(
+          boxEl.animate(
+            [
+              { opacity: 0.75, transform: 'scale(0.97)' },
+              { opacity: 1, transform: 'scale(1)' },
+            ],
+            { duration: 340, easing: EASE_OUT, fill: 'forwards' },
+          ),
+        )
+        animations.push(
+          about.animate(
+            [
+              { opacity: 0.72, transform: 'scale(0.985)' },
+              { opacity: 1, transform: 'scale(1)' },
+            ],
+            { duration: 360, easing: EASE_OUT },
+          ),
+        )
+      }, 530),
+    )
+
+    // Stage 3a (940ms): Switch selection frame onto compressed Kopy Notes card
     timers.push(
       window.setTimeout(() => {
         if (cancelled) return
@@ -259,15 +281,15 @@ export function CreationCursor({
         boxEl.getAnimations().forEach((a) => a.cancel())
         boxEl.style.transform = `scale(${cardScaleX}, ${cardScaleY})`
         boxEl.style.opacity = '1'
-      }, 560),
+      }, 940),
     )
 
-    // Stage 2b (864ms -> 1620ms): Locked drag-resize of Kopy Notes + selection frame
+    // Stage 3b (1196ms -> 1932ms): Locked drag-resize of Kopy Notes + selection frame
     let cardResizeAnim: Animation | null = null
     timers.push(
       window.setTimeout(() => {
         if (cancelled) return
-        const dur = 756
+        const dur = 736
         cardResizeAnim = card.animate(
           [{ transform: `scale(${cardScaleX}, ${cardScaleY})` }, { transform: 'scale(1, 1)' }],
           { duration: dur, easing: EASE_OUT, fill: 'forwards' },
@@ -279,70 +301,26 @@ export function CreationCursor({
             { duration: dur, easing: EASE_OUT, fill: 'forwards' },
           ),
         )
-      }, 864),
+      }, 1196),
     )
 
-    // Stage 3 (1630ms): Frame GitHub activity grid
+    // Stage 4 (1940ms): Snap emerald & fade selection out cleanly
     timers.push(
       window.setTimeout(() => {
         if (cancelled) return
         if (cardResizeAnim) cardResizeAnim.cancel()
         card.style.transform = ''
         card.style.transformOrigin = ''
-
-        setBoxLabel('github.activity')
-        setBoxRect(activityBox)
-        setDims({ w: activityBox.w, h: activityBox.h })
-        boxEl.getAnimations().forEach((a) => a.cancel())
-        boxEl.style.transform = 'scale(1)'
-        animations.push(
-          boxEl.animate(
-            [
-              { opacity: 0.7, transform: 'scale(0.96)' },
-              { opacity: 1, transform: 'scale(1)' },
-            ],
-            { duration: 360, easing: EASE_OUT, fill: 'forwards' },
-          ),
-        )
-        animations.push(
-          activity.animate(
-            [
-              { opacity: 0.65, transform: 'scale(0.98)' },
-              { opacity: 1, transform: 'scale(1)' },
-            ],
-            { duration: 400, easing: EASE_OUT },
-          ),
-        )
-      }, 1630),
-    )
-
-    // Stage 4 (2060ms): Snap onto Stack 2x2 center crosshair & fade out
-    timers.push(
-      window.setTimeout(() => {
-        if (cancelled) return
-        setBoxLabel('stack.matrix')
-        setBoxRect(stackBox)
-        setDims({ w: stackBox.w, h: stackBox.h })
         setSnapped(true)
-        boxEl.getAnimations().forEach((a) => a.cancel())
-        animations.push(
-          boxEl.animate(
-            [
-              { opacity: 0.85, transform: 'scale(0.97)' },
-              { opacity: 1, transform: 'scale(1)' },
-            ],
-            { duration: 280, easing: EASE_OUT, fill: 'forwards' },
-          ),
-        )
         animations.push(
           boxEl.animate([{ opacity: 1 }, { opacity: 0 }], {
-            duration: 280,
-            delay: 340,
+            duration: 240,
+            delay: 140,
             easing: EASE_OUT,
             fill: 'forwards',
           }),
         )
-      }, 2060),
+      }, 1940),
     )
 
     timers.push(
@@ -361,12 +339,12 @@ export function CreationCursor({
       card.style.transform = ''
       card.style.transformOrigin = ''
     }
-  }, [scene, heroRef, cardRef, activityRef])
+  }, [scene, heroRef, aboutRef, cardRef])
 
   if (!scene || !boxRect) return null
 
-  const initialCursorX = scene.heroBox.x + Math.round(scene.heroBox.w * 0.82)
-  const initialCursorY = scene.heroBox.y + Math.round(scene.heroBox.h * 0.82)
+  const initialCursorX = scene.heroBox.x + Math.round(scene.heroBox.w * 0.84)
+  const initialCursorY = scene.heroBox.y + Math.round(scene.heroBox.h * 0.84)
 
   return (
     <div className="creation-overlay" aria-hidden="true">
