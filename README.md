@@ -16,3 +16,9 @@ npm run dev      # local development server
 npm run build    # TypeScript check + Vite production bundle
 npm run preview  # serve production dist locally
 ```
+
+## Credits
+
+- **AI Agent Used:** Antigravity and `free-pi-cli`
+- **Model Used:** DeepSeek 4.1 Flash:High, Gemini Hydrogen ExHigh
+
